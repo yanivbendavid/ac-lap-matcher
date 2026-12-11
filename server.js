@@ -120,6 +120,15 @@ function writePreset({ carId, carIds, opponents, track }) {
   fs.writeFileSync(file, JSON.stringify(preset));
   return { file, preset: presetName, template: tpl ? tpl.name : null, track: preset.TrackId || null, candidates: carIds.length, opponents: grid.OpponentsNumber };
 }
+// The skin picked in the Lap Matcher, with the name Content Manager shows for it (ui_skin.json "skinname").
+function skinInfo({ carId, skin }) {
+  if (!skin || !carId || !byIdServer()[carId]) return null;
+  const id = path.basename(String(skin)), dir = path.join(CARS, carId, 'skins', id);
+  if (!fs.existsSync(dir)) return null;
+  let name = '';
+  try { name = field(fs.readFileSync(path.join(dir, 'ui_skin.json'), 'utf8').replace(/^\uFEFF/, ''), 'skinname'); } catch {}
+  return { id, name: name || id, carName: byIdServer()[carId].name };
+}
 const byIdServer = () => Object.fromEntries(cars.map(c => [c.id, c]));
 
 const send = (res, code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
@@ -298,10 +307,15 @@ http.createServer((req, res) => {
       try { result = writePreset(JSON.parse(body)); }
       catch (e) { return send(res, 400, 'application/json', JSON.stringify({ error: e.message })); }
       // Open the preset in Content Manager and press "Apply" in its confirmation dialog.
-      execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'apply-preset.ps1'), '-PresetFile', result.file],
+      // ...and pick the skin chosen in the Lap Matcher in Content Manager's skin list (presets can't hold a skin).
+      const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'apply-preset.ps1'), '-PresetFile', result.file];
+      const skin = skinInfo(JSON.parse(body));
+      if (skin) args.push('-CarName', skin.carName, '-SkinId', skin.id, '-SkinName', skin.name);
+      execFile('powershell.exe', args,
         { timeout: 40000, windowsHide: true }, (err, stdout) => {
           const out = String(stdout || '').trim();
           result.applied = /APPLIED/.test(out);
+          if (skin) { result.skin = skin.name; result.skinSet = /SKIN:OK/.test(out); }
           if (!result.applied) result.applyError = out.replace(/^ERROR:\s*/, '') || (err && err.message) || 'unknown error';
           send(res, 200, 'application/json', JSON.stringify(result));
         });

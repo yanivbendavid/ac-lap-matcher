@@ -80,7 +80,7 @@ function templatePreset() {
   return best;
 }
 
-function writePreset({ carId, carIds, opponents }) {
+function writePreset({ carId, carIds, opponents, track }) {
   if (!carId || !byIdServer()[carId]) throw new Error('Unknown selected car');
   carIds = (carIds || []).filter(id => byIdServer()[id] && id !== carId);
   if (!carIds.length) throw new Error('No candidate cars to send');
@@ -102,6 +102,13 @@ function writePreset({ carId, carIds, opponents }) {
   preset.Mode = WEEKEND;
   preset.ModeData = JSON.stringify(mode);
   preset.CarId = carId;
+  // The track picked in the Lap Matcher (track, or track/layout); without one the template's track stays.
+  if (track && track.id) {
+    const id = path.basename(String(track.id)), layout = track.layout ? path.basename(String(track.layout)) : '';
+    const tdir = path.join(AC_ROOT, 'content', 'tracks', id);
+    if (!fs.existsSync(tdir) || (layout && !fs.existsSync(path.join(tdir, 'ui', layout)))) throw new Error('Unknown track ' + id + (layout ? '/' + layout : ''));
+    preset.TrackId = layout ? id + '/' + layout : id;
+  }
   fs.mkdirSync(CM_PRESETS, { recursive: true });
   // A new file name per car: Content Manager doesn't reload a preset that's replaced while selected,
   // so each send shows up as a fresh entry. Older Lap Matcher presets are removed to keep the list tidy.
@@ -210,9 +217,12 @@ function rgbaToPng(w, h, rgba) {
 const texCache = new Map(); let texCacheBytes = 0;
 const texType = (buf, name) => buf.slice(0, 4).toString('latin1') === 'DDS ' ? 'image/vnd-ms.dds'
   : buf[0] === 0x89 && buf[1] === 0x50 ? 'image/png' : buf[0] === 0xff && buf[1] === 0xd8 ? 'image/jpeg' : 'application/octet-stream';
+const trackRoutes = require('./tracks.js')({ AC_ROOT, send });
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(__dirname, 'index.html')));
+  if (u.pathname === '/trackview.js') return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, 'trackview.js')));
+  if (u.pathname === '/api/tracks' || u.pathname === '/api/tracks-rescan' || u.pathname === '/track-img' || u.pathname === '/api/track-line') return trackRoutes(u, res);
   if (u.pathname === '/viewer.js') return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, 'viewer.js')));
   if (u.pathname === '/api/cars') return send(res, 200, 'application/json', JSON.stringify(cars));
   if (u.pathname === '/api/rescan') { scan(); return send(res, 200, 'application/json', JSON.stringify({ count: cars.length })); }

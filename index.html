@@ -132,10 +132,42 @@
   body.layout-top #matchPane th:nth-child(8) { white-space:nowrap; }
   body.layout-top #matchPane .send { gap:8px 14px; }
   body.layout-top #list:not(.thumbs) { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); align-content:start; column-gap:6px; }
+  /* Cars | Tracks switch and the track view */
+  header .seg { align-self:center; }
+  header .seg button { padding:4px 12px; }
+  .pill { font-size:11px; padding:1px 7px; border-radius:9px; background:#2a2e34; color:var(--dim); }
+  .tdesc { color:#c9cdd3; font-size:13px; white-space:pre-line; margin:10px 0; }
+  .ttags { display:flex; flex-wrap:wrap; gap:5px; margin:0 0 12px; }
+  .layh { margin:6px 0 8px; font-size:13px; color:var(--dim); font-weight:600; }
+  #layouts { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; padding-bottom:4px; }
+  .lay { background:#191c20; border:2px solid transparent; border-radius:8px; padding:6px; cursor:pointer; min-width:0; }
+  .lay:hover { border-color:#3a4048; } .lay.sel { border-color:var(--accent); background:#1d3346; }
+  .lay .ol { height:70px; display:flex; align-items:center; justify-content:center; }
+  .lay .ol img { max-width:100%; max-height:100%; }
+  .lay .nm { font-size:12px; line-height:1.3; margin-top:4px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .lay small { color:var(--dim); font-size:11px; }
+  .photoSlot.map { background:radial-gradient(ellipse at 50% 50%, #1d2128 0%, #101216 75%); }
+  .card .photoSlot.map img { width:88%; height:88%; filter:drop-shadow(0 0 6px rgba(58,160,255,.35)); }
+  .stage-bar .hscale { margin-left:auto; }
+  .stage-bar .legend { display:flex; align-items:center; gap:6px; } .stage-bar .legend i { width:70px; height:6px; border-radius:3px; background:linear-gradient(90deg, #e5484d, #f0c04b, #4cc38a); }
+  /* Race view: car and track side by side, then the cars like it */
+  body.race #content { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr); }
+  body.race #trackPane { display:flex; flex-direction:column; min-height:0; }
+  body.race #trackPane .card { flex:1; min-height:0; padding:12px; }
+  body.race #trackSlot { flex:1; min-height:180px; border-radius:8px; overflow:hidden; background:#101216; }
+  body.race .card3d .cardinfo { flex-wrap:wrap; gap:8px 14px; }
+  body.race .card3d .cardhead { flex:1 1 100%; flex-direction:row; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+  body.race .card3d .cardhead h2 { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:0; }
+  body.race .specs { grid-template-columns:auto auto auto auto; }
+  body.race .layoutSel { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:5px; padding:3px 6px; font:inherit; font-size:12px; max-width:100%; }
+  body.race #side .top #tabSeg { margin:10px 0 6px 10px; flex:none; }
+  body.race #side .top #tabSeg button { padding:6px 12px; }
+  .sendTrack b { color:var(--text); font-weight:600; }
+  body.race #trackSlot .stage-hint { display:none; } /* the car view already explains drag/zoom */
 </style>
 </head>
 <body>
-<header><h1>AC Lap Matcher</h1><span>Pick a car to see which cars should lap within your tolerance of it. Estimates use each car's specs, not recorded lap times.</span></header>
+<header><h1>AC Lap Matcher</h1><span class="seg" id="tabSeg" style="display:none"><button data-tab="cars" class="on">Cars</button><button data-tab="tracks">Tracks</button></span><span id="headTxt">Pick a car to see which cars should lap within your tolerance of it. Estimates use each car's specs, not recorded lap times.</span></header>
 <main>
   <section id="side">
     <div class="top"><input id="q" placeholder="Search cars (name, brand, id)…" autofocus>
@@ -181,10 +213,11 @@ async function load() {
   byId = Object.fromEntries(cars.map(c => [c.id, c]));
   renderList();
   const last = localStorage.getItem('lastCar');
-  if (last && byId[last]) select(last); else $('#content').innerHTML = '<div class="empty">Pick a car on the left.</div>';
+  if (last && byId[last]) select(last); else $('#content').innerHTML = (layoutTop ? '<div class="empty">Pick a car below.</div>' : '<div class="empty">Pick a car on the left.</div>');
 }
 
 function renderList() {
+  if (tab === 'tracks') return renderTrackList();
   const q = $('#q').value.trim().toLowerCase();
   const shown = cars.filter(c => !q || (c.name + ' ' + c.brand + ' ' + c.id).toLowerCase().includes(q));
   $('#count').textContent = `${shown.length} of ${cars.length} cars`;
@@ -248,7 +281,7 @@ $('#vThumbs').addEventListener('click', () => setMode('thumbs'));
 $('#thumbSize').addEventListener('input', e => { view.size = +e.target.value; localStorage.setItem('thumbSize', view.size); applyView(); });
 applyView();
 $('#q').addEventListener('input', renderList);
-$('#list').addEventListener('click', e => { const it = e.target.closest('.item'); if (it) select(it.dataset.id); });
+$('#list').addEventListener('click', e => { const it = e.target.closest('.item'); if (!it) return; if (tab === 'tracks') { if (race) { const t = tracks.find(x => x.id === it.dataset.id); trackSel = t.id; trackLay = t.layouts[0].layout; localStorage.setItem('lastTrack', trackSel); localStorage.setItem('lastTrackLayout', trackLay); document.querySelectorAll('#list .item').forEach(el => el.classList.toggle('sel', el.dataset.id === trackSel)); renderTrackCard(); } else selectTrack(it.dataset.id); } else select(it.dataset.id); });
 
 function select(id) {
   selected = id; localStorage.setItem('lastCar', id);
@@ -257,6 +290,7 @@ function select(id) {
 }
 
 function render() {
+  if (tab === 'tracks') return renderTrack();
   const c = byId[selected]; if (!c) return;
   const specs = `<div class="specs">
       <span>Type</span><b>${esc(c.type)}${c.cls ? ' · ' + esc(c.cls) : ''}</b>
@@ -271,10 +305,10 @@ function render() {
   let html = show3d
     ? `<div class="card card3d"><div id="stageSlot"></div><div class="cardinfo"><div class="cardhead"><h2>${esc(c.name)}</h2>${sw}</div>${specs}</div></div>`
     : `<div class="card card3d"><div class="photoSlot">${c.skin ? `<img src="/img?car=${encodeURIComponent(c.id)}" alt="">` : 'No photo for this car'}</div><div class="cardinfo"><div class="cardhead"><h2>${esc(c.name)}</h2>${sw}</div>${specs}</div></div>`;
-  html = `<div id="cardPane">${html}</div><div id="matchPane">`;
+  html = `<div id="cardPane">${html}</div>` + (race ? '<div id="trackPane"></div>' : '') + `<div id="matchPane">`;
   if (!c.pace) {
     html += `<div class="warn">Can't estimate this car: ${esc(c.problem)}. Fix its power or weight in Content Manager and press Rescan.</div></div>`;
-    $('#content').innerHTML = html; afterCard(c); return;
+    $('#content').innerHTML = html; afterCard(c); if (race) renderTrackCard(); return;
   }
   html += `<div class="controls">
       <label>Tolerance <input type="range" id="tol" min="0" max="10" step="0.5" value="${st.tol}"> <b class="val" id="tolv">±${st.tol}%</b></label>
@@ -299,7 +333,7 @@ function render() {
   html += `<div class="send">
       <span>${m.length} cars expected within ±${st.tol}% of the ${esc(c.name)}'s lap time</span>
       <label>AI opponents <input type="range" id="opp" min="1" max="${oppMax}" step="1" value="${Math.min(st.opp, oppMax)}"> <b class="val" id="oppv">${Math.min(st.opp, oppMax)}</b></label>
-      <button id="sendcm"${m.length ? '' : ' disabled'}>Send to Content Manager (Race Weekend)</button>
+      ${race ? '<span class="sendTrack" id="sendTrack"></span>' : ''}<button id="sendcm"${m.length ? '' : ' disabled'}>Send to Content Manager (Race Weekend)</button>
       <span id="sendmsg"></span></div>`;
   lastMatches = m.map(x => x.o.id);
   html += `<table><thead><tr><th></th><th>Car</th><th>Type</th><th class="num">bhp</th><th class="num">kg</th><th class="num">kg/hp</th><th class="num">Year</th><th class="num">Lap time vs. yours</th><th></th></tr></thead><tbody>`;
@@ -317,6 +351,7 @@ function render() {
   html += '</div>';
   $('#content').innerHTML = html;
   afterCard(c);
+  if (race) renderTrackCard();
   const rerender = () => render();
   // Sliders: update the number while dragging, rebuild the list when released.
   $('#tol').addEventListener('input', e => { $('#tolv').textContent = '±' + e.target.value + '%'; });
@@ -330,7 +365,7 @@ function render() {
   $('#sendcm').addEventListener('click', async () => {
     const msg = $('#sendmsg'); msg.textContent = 'Saving and loading in Content Manager…'; msg.className = '';
     const r = await fetch('/api/send-to-cm', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ carId: c.id, carIds: lastMatches, opponents: +$('#opp').value }) });
+      body: JSON.stringify({ carId: c.id, carIds: lastMatches, opponents: +$('#opp').value, track: race && trackSel ? { id: trackSel, layout: trackLay || '' } : null }) });
     const j = await r.json();
     if (!r.ok) { msg.textContent = 'Failed: ' + j.error; msg.className = 'err'; return; }
     const details = `${j.opponents} opponents picked from ${j.candidates} candidates${j.track ? ', track ' + j.track : ''}`;
@@ -345,6 +380,111 @@ function render() {
   });
   document.querySelectorAll('a.pick').forEach(a => a.addEventListener('click', e => { select(e.target.closest('tr').dataset.id); renderList(); $('#content').scrollTop = 0; }));
   if (layoutTop && $('#matchPane')) $('#matchPane').scrollTop = 0;
+}
+// ---- Tracks: same page, switched with Cars | Tracks in the header ----
+const tracksOn = true; // Cars | Tracks switch
+let tab = 'cars', tracks = null, TV = null, trackMode = '3d';
+let trackSel = localStorage.getItem('lastTrack'), trackLay = localStorage.getItem('lastTrackLayout');
+const no3dT = new Set();
+const tImg = (t, l, kind) => `/track-img?track=${encodeURIComponent(t)}&layout=${encodeURIComponent(l)}&kind=${kind}`;
+const km = m => m ? (m / 1000).toFixed(m < 10000 ? 2 : 1) + ' km' : '—';
+const HEAD = { cars: $('#headTxt').textContent, tracks: 'Pick a track to see its layouts, map and a 3D model of the circuit.' };
+if (tracksOn) $('#tabSeg').style.display = '';
+$('#tabSeg').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && b.dataset.tab !== tab) setTab(b.dataset.tab); });
+async function setTab(t) {
+  tab = t;
+  document.querySelectorAll('#tabSeg button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('#headTxt').textContent = HEAD[t];
+  $('#q').value = ''; $('#q').placeholder = t === 'tracks' ? 'Search tracks (name, country, id)…' : 'Search cars (name, brand, id)…';
+  $('#grip').title = t === 'tracks' ? 'Drag to resize the track list' : 'Drag to resize the car list';
+  if (race) { if (t === 'tracks' && !tracks) tracks = await (await fetch('/api/tracks')).json(); listScrolled = false; renderList(); return; }
+  if (t === 'tracks') { if (viewer3d) viewer3d.hide(); } else if (TV) TV.hide();
+  listScrolled = false;
+  if (t === 'tracks' && !tracks) { $('#list').innerHTML = ''; $('#content').innerHTML = '<div class="empty">Loading tracks…</div>'; tracks = await (await fetch('/api/tracks')).json(); if (tab !== 'tracks') return; }
+  renderList();
+  if (t === 'tracks') { if (trackSel && tracks.some(x => x.id === trackSel)) renderTrack(); else $('#content').innerHTML = '<div class="empty">Pick a track below.</div>'; }
+  else if (selected) render(); else $('#content').innerHTML = '<div class="empty">Pick a car below.</div>';
+}
+function renderTrackList() {
+  const q = $('#q').value.trim().toLowerCase();
+  const shown = tracks.filter(t => !q || (t.name + ' ' + t.id + ' ' + t.layouts.map(l => l.country + ' ' + l.city + ' ' + l.name).join(' ')).toLowerCase().includes(q));
+  $('#count').textContent = `${shown.length} of ${tracks.length} tracks`;
+  const list = $('#list'); list.classList.toggle('thumbs', view.mode === 'thumbs');
+  list.innerHTML = shown.map(t => { const l = t.layouts[0], sub = (t.layouts.length > 1 ? t.layouts.length + ' layouts · ' : '') + (l.country || '');
+    return view.mode === 'thumbs'
+      ? `<div class="item tile${trackSel === t.id ? ' sel' : ''}" data-id="${esc(t.id)}">${l.hasPreview ? `<img loading="lazy" src="${tImg(t.id, l.layout, 'preview')}" alt="">` : '<div class="noimg"></div>'}<div class="cap"><span>${esc(t.name)}</span><small>${esc(sub)}</small></div></div>`
+      : `<div class="item${trackSel === t.id ? ' sel' : ''}" data-id="${esc(t.id)}"><span>${esc(t.name)}</span><small>${km(l.length)}</small></div>`; }).join('');
+  const sel = list.querySelector('.sel'); if (sel && !listScrolled) { sel.scrollIntoView({ block: 'center' }); listScrolled = true; }
+}
+function selectTrack(id, layout) {
+  const t = tracks.find(x => x.id === id); if (!t) return;
+  trackSel = id; trackLay = layout ?? t.layouts[0].layout;
+  localStorage.setItem('lastTrack', id); localStorage.setItem('lastTrackLayout', trackLay);
+  document.querySelectorAll('#list .item').forEach(el => el.classList.toggle('sel', el.dataset.id === id));
+  renderTrack();
+}
+async function renderTrack() {
+  const t = tracks && tracks.find(x => x.id === trackSel); if (!t) return;
+  const l = t.layouts.find(x => x.layout === trackLay) || t.layouts[0];
+  const can3d = l.hasLine && !no3dT.has(t.id + '|' + l.layout), mode = !can3d && trackMode === '3d' ? 'photo' : trackMode;
+  const sw = `<div class="seg"><button data-tv="3d"${can3d ? '' : ' disabled'}>3D</button><button data-tv="photo">Photo</button><button data-tv="map">Map</button></div>` +
+    (!can3d && trackMode === '3d' ? `<div class="note3d">${l.hasLine ? 'No 3D view for this layout' : 'No AI racing line for this layout, so there is no 3D view'}; showing the photo.</div>` : '');
+  const specs = `<div class="specs"><span>Length</span><b>${km(l.length)}</b><span>Width</span><b>${l.width ? l.width + ' m' : '—'}</b>
+    <span>Pit boxes</span><b>${l.pitboxes ?? '—'}</b><span>Direction</span><b>${esc(l.run || '—')}</b>
+    <span>Location</span><b>${esc([l.city, l.country].filter(Boolean).join(', ') || '—')}</b><span>ID</span><b>${esc(t.id + (l.layout ? '/' + l.layout : ''))}</b></div>`;
+  const view = mode === '3d' ? '<div id="stageSlot"></div>'
+    : `<div class="photoSlot${mode === 'map' ? ' map' : ''}">${(mode === 'map' ? l.hasOutline : l.hasPreview) ? `<img src="${tImg(t.id, l.layout, mode === 'map' ? 'outline' : 'preview')}" alt="">` : `No ${mode === 'map' ? 'map' : 'photo'} for this layout`}</div>`;
+  $('#content').innerHTML = `<div id="cardPane"><div class="card card3d">${view}<div class="cardinfo"><div class="cardhead"><h2>${esc(l.name)}</h2>${sw}</div>${specs}</div></div></div>
+    <div id="matchPane">${l.description ? `<p class="tdesc">${esc(l.description)}</p>` : ''}${l.tags.length ? `<div class="ttags">${l.tags.map(x => `<span class="pill">${esc(x)}</span>`).join('')}</div>` : ''}
+    <div class="layh">${t.layouts.length > 1 ? `Layouts (${t.layouts.length})` : 'Layout'}</div>
+    <div id="layouts">${t.layouts.map(x => `<div class="lay${x.layout === l.layout ? ' sel' : ''}" data-l="${esc(x.layout)}"><div class="ol">${x.hasOutline ? `<img loading="lazy" src="${tImg(t.id, x.layout, 'outline')}" alt="">` : ''}</div><div class="nm">${esc(x.name)}</div><small>${km(x.length)}${x.hasLine ? '' : ' · no 3D'}</small></div>`).join('')}</div></div>`;
+  document.querySelectorAll('[data-tv]').forEach(b => b.classList.toggle('on', b.dataset.tv === mode));
+  document.querySelectorAll('[data-tv]').forEach(b => b.addEventListener('click', () => { if (b.disabled) return; trackMode = b.dataset.tv; renderTrack(); }));
+  $('#layouts').addEventListener('click', e => { const x = e.target.closest('[data-l]'); if (x) { trackLay = x.dataset.l; localStorage.setItem('lastTrackLayout', trackLay); renderTrack(); } });
+  if (mode !== '3d') { if (TV) TV.hide(); return; }
+  try { TV = TV || await import('/trackview.js'); }
+  catch (e) { $('#stageSlot').innerHTML = '<div class="empty" style="margin-top:120px">The 3D viewer could not load (it needs an internet connection the first time).</div>'; return; }
+  if (tab === 'tracks' && $('#stageSlot')) TV.show($('#stageSlot'), t.id, l.layout);
+}
+addEventListener('track3d-failed', e => { no3dT.add(e.detail.track + '|' + e.detail.layout); if (race) renderTrackCard(); else if (tab === 'tracks') renderTrack(); });
+
+// ---- Race view: car and track side by side; the list below switches between cars and tracks ----
+const race = layoutTop; // car and track side by side (the old side-by-side ?layout=classic keeps the separate tabs)
+if (race) {
+  document.body.classList.add('race');
+  $('#side .top').prepend($('#tabSeg'));                 // Cars | Tracks now picks which list you browse
+  HEAD.cars = HEAD.tracks = 'Pick a car and a track, then send the race to Content Manager. Lap times are estimates from each car\'s specs.';
+  $('#headTxt').textContent = HEAD.cars;
+}
+// Picks a random track (one with a 3D view) when none has been chosen before.
+function ensureTrack() {
+  if (trackSel && tracks.some(t => t.id === trackSel)) return;
+  const pool = tracks.filter(t => t.layouts[0].hasLine);
+  const t = pool[Math.floor(Math.random() * pool.length)] || tracks[0]; if (!t) return;
+  trackSel = t.id; trackLay = t.layouts[0].layout;
+  localStorage.setItem('lastTrack', trackSel); localStorage.setItem('lastTrackLayout', trackLay);
+}
+async function renderTrackCard() {
+  const pane = $('#trackPane'); if (!pane) return;
+  if (!tracks) { tracks = await (await fetch('/api/tracks')).json(); if (!$('#trackPane')) return; }
+  ensureTrack();
+  const t = tracks.find(x => x.id === trackSel); if (!t) { pane.innerHTML = '<div class="empty">No tracks found.</div>'; return; }
+  const l = t.layouts.find(x => x.layout === trackLay) || t.layouts[0];
+  const can3d = l.hasLine && !no3dT.has(t.id + '|' + l.layout), mode = !can3d && trackMode === '3d' ? 'photo' : trackMode;
+  const sw = `<div class="seg"><button data-tv="3d"${can3d ? '' : ' disabled'}>3D</button><button data-tv="photo">Photo</button><button data-tv="map">Map</button></div>`;
+  const lay = t.layouts.length > 1 ? `<select class="layoutSel" id="layoutSel" title="Layout">${t.layouts.map(x => `<option value="${esc(x.layout)}"${x.layout === l.layout ? ' selected' : ''}>${esc(x.name)} · ${km(x.length)}</option>`).join('')}</select>` : '';
+  const viewHtml = mode === '3d' ? '<div id="trackSlot"></div>'
+    : `<div class="photoSlot${mode === 'map' ? ' map' : ''}">${(mode === 'map' ? l.hasOutline : l.hasPreview) ? `<img src="${tImg(t.id, l.layout, mode === 'map' ? 'outline' : 'preview')}" alt="">` : `No ${mode === 'map' ? 'map' : 'photo'} for this layout`}</div>`;
+  pane.innerHTML = `<div class="card card3d">${viewHtml}<div class="cardinfo"><div class="cardhead"><h2 title="${esc(l.name)}">${esc(l.name)}</h2>${sw}${lay}</div>
+    <div class="specs"><span>Length</span><b>${km(l.length)}</b><span>Pit boxes</span><b>${l.pitboxes ?? '—'}</b>
+    <span>Location</span><b>${esc([l.city, l.country].filter(Boolean).join(', ') || '—')}</b><span>Direction</span><b>${esc(l.run || '—')}</b></div>
+    ${!can3d && trackMode === '3d' ? '<div class="note3d">No 3D view for this layout, so it shows the photo.</div>' : ''}</div></div>`;
+  pane.querySelectorAll('[data-tv]').forEach(b => { b.classList.toggle('on', b.dataset.tv === mode); b.addEventListener('click', () => { if (b.disabled) return; trackMode = b.dataset.tv; renderTrackCard(); }); });
+  const ls = $('#layoutSel'); if (ls) ls.addEventListener('change', () => { trackLay = ls.value; localStorage.setItem('lastTrackLayout', trackLay); renderTrackCard(); });
+  const st2 = $('#sendTrack'); if (st2) st2.innerHTML = `on <b>${esc(l.name)}</b>`;
+  if (mode !== '3d') { if (TV) TV.hide(); return; }
+  try { TV = TV || await import('/trackview.js'); } catch { return; }
+  if ($('#trackSlot')) TV.show($('#trackSlot'), t.id, l.layout);
 }
 load();
 </script>

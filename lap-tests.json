@@ -1,0 +1,64 @@
+[
+  {
+    "car": "ks_ferrari_488_gt3",
+    "track": "ks_brands_hatch/indy",
+    "laps": [
+      {
+        "lap": 1,
+        "ms": 53894
+      }
+    ],
+    "best": 53894,
+    "loggerStarted": true,
+    "errors": [],
+    "seconds": 104,
+    "at": "2026-12-10T07:18:10.160Z"
+  },
+  {
+    "car": "ks_porsche_cayman_gt4_clubsport",
+    "track": "ks_brands_hatch/indy",
+    "laps": [
+      {
+        "lap": 1,
+        "ms": 59547
+      }
+    ],
+    "best": 59547,
+    "loggerStarted": true,
+    "errors": [],
+    "seconds": 128,
+    "at": "2026-12-10T07:20:18.131Z"
+  },
+  {
+    "car": "ks_ferrari_488_gt3",
+    "track": "ks_brands_hatch/indy",
+    "laps": [
+      {
+        "lap": 1,
+        "ms": 54151
+      }
+    ],
+    "best": 54151,
+    "loggerStarted": true,
+    "closedBy": "game",
+    "errors": [],
+    "seconds": 97,
+    "at": "2026-12-10T07:23:03.697Z"
+  },
+  {
+    "car": "ks_porsche_cayman_gt4_clubsport",
+    "track": "ks_brands_hatch/indy",
+    "laps": [
+      {
+        "lap": 1,
+        "ms": 59645
+      }
+    ],
+    "best": 59645,
+    "loggerStarted": true,
+    "closedBy": "game",
+    "errors": [],
+    "seconds": 103,
+    "at": "2026-12-10T07:24:47.164Z"
+  }
+]

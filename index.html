@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AC Lap Matcher</title>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+<style>
+  :root { --bg:#16181b; --panel:#1e2125; --line:#2c3036; --text:#e6e8eb; --dim:#8b929b; --accent:#3aa0ff; --fast:#4cc38a; --slow:#f0a04b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 "Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; }
+  header { padding:12px 18px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:14px; }
+  header h1 { margin:0; font-size:18px; font-weight:600; }
+  header span { color:var(--dim); font-size:12px; }
+  main { flex:1; display:flex; min-height:0; }
+  #side { width:340px; flex-shrink:0; display:flex; flex-direction:column; }
+  #grip { width:6px; flex-shrink:0; cursor:col-resize; background:var(--line); border-left:2px solid var(--bg); border-right:2px solid var(--bg); }
+  #grip:hover, #grip.drag { background:var(--accent); }
+  body.resizing { cursor:col-resize; user-select:none; }
+  #q { margin:10px 10px 6px; padding:8px 10px; background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:6px; font:inherit; }
+  .viewbar { display:flex; align-items:center; gap:10px; padding:0 10px 8px; color:var(--dim); font-size:12px; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .seg button { background:var(--panel); color:var(--dim); border:0; padding:4px 10px; font:inherit; cursor:pointer; }
+  .seg button.on { background:var(--accent); color:#fff; }
+  #sizebox { display:flex; align-items:center; gap:6px; }
+  #sizebox input { width:110px; }
+  #list.thumbs { display:grid; grid-template-columns:repeat(auto-fill, minmax(var(--thumb, 140px), 1fr)); grid-auto-rows:max-content; gap:8px; padding:4px 10px 10px; align-content:start; }
+  .item.tile { display:block; padding:0; cursor:pointer; background:var(--panel); border:2px solid transparent; border-radius:7px; overflow:hidden; min-width:0; }
+  .item.tile:hover { border-color:#3a4048; background:var(--panel); }
+  .item.tile.sel { border-color:var(--accent); background:#1d3346; }
+  .tile img, .tile .noimg { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; background:#111; }
+  .tile .cap { padding:4px 6px 5px; font-size:12px; line-height:1.3; }
+  .tile .cap span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .tile .cap small { color:var(--dim); }
+  .tile.nospec .cap span { color:var(--dim); }
+  #count { padding:0 12px 6px; color:var(--dim); font-size:12px; }
+  #list { flex:1; overflow:auto; }
+  .item { padding:6px 12px; cursor:pointer; display:flex; justify-content:space-between; gap:8px; border-left:3px solid transparent; }
+  .item:hover { background:#24282d; }
+  .item.sel { background:#1d3346; border-left-color:var(--accent); }
+  .item small { color:var(--dim); white-space:nowrap; }
+  .item.nospec { color:var(--dim); }
+  #content { flex:1; overflow:auto; padding:18px 22px; }
+  .empty { color:var(--dim); margin-top:60px; text-align:center; font-size:15px; }
+  .card { display:flex; gap:18px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .card img { width:260px; height:146px; object-fit:cover; border-radius:6px; background:#111; }
+  .card h2 { margin:0 0 6px; font-size:20px; }
+  .cardhead { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+  .card.card3d { flex-direction:column; }
+  .card3d .cardinfo { display:flex; gap:24px; align-items:flex-start; flex-wrap:wrap; }
+  .card3d .cardhead { flex-direction:column; min-width:260px; }
+  .photoSlot { width:100%; height:min(52vh, 460px); border-radius:8px; overflow:hidden; background:#101216; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:14px; }
+  .card .photoSlot img { width:100%; height:100%; object-fit:contain; border-radius:0; } /* whole photo, never cropped */
+  #stageSlot { width:100%; height:min(52vh, 460px); border-radius:8px; overflow:hidden; background:#101216; }
+  .stage3d { position:relative; width:100%; height:100%; }
+  .stage3d canvas { display:block; width:100%; height:100%; cursor:grab; }
+  .stage3d canvas:active { cursor:grabbing; }
+  .stage-msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:14px; pointer-events:none; text-align:center; padding:20px; }
+  .stage-load { position:absolute; inset:0; z-index:5; display:flex; align-items:center; justify-content:center; overflow:hidden;
+    background:radial-gradient(ellipse at 50% 60%, #1d2128 0%, #101216 70%); transition:opacity .45s ease, visibility .45s; }
+  .stage-load.done { opacity:0; visibility:hidden; pointer-events:none; }
+  .stage-load .sl-bg { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; filter:blur(14px) grayscale(.35) brightness(.55); transform:scale(1.06); opacity:.55; transition:opacity .3s; }
+  .stage-load .sl-box { position:relative; display:flex; flex-direction:column; align-items:center; gap:10px; padding:18px 26px; border-radius:12px; background:rgba(12,14,18,.55); backdrop-filter:blur(4px); }
+  .stage-load .sl-ring { width:38px; height:38px; border-radius:50%; border:3px solid rgba(255,255,255,.12); border-top-color:var(--accent); animation:slspin .9s linear infinite; }
+  .stage-load .sl-title { font-size:14px; color:var(--text); }
+  .stage-load .sl-bar { width:200px; height:4px; border-radius:2px; background:rgba(255,255,255,.1); overflow:hidden; }
+  .stage-load .sl-bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .25s ease; }
+  .stage-load .sl-step { font-size:11.5px; color:var(--dim); min-height:14px; font-variant-numeric:tabular-nums; }
+  @keyframes slspin { to { transform:rotate(360deg); } }
+  .stage-bar { position:absolute; left:10px; right:10px; bottom:8px; display:flex; align-items:center; gap:12px; color:var(--dim); font-size:11px; pointer-events:none; }
+  .stage-bar .seg { pointer-events:auto; } .stage-bar .seg button { padding:3px 9px; font-size:12px; background:rgba(30,33,37,.85); }
+  .stage-bar .seg button.on { background:var(--accent); }
+  .stage-skins { position:absolute; left:10px; right:10px; bottom:8px; display:flex; gap:6px; overflow-x:auto; padding:2px 2px 4px; scrollbar-width:thin; }
+  .stage-skins button { flex:0 0 auto; width:76px; height:44px; padding:0; border-radius:6px; overflow:hidden; border:2px solid transparent; background:#1b1e22; cursor:pointer; opacity:.75; }
+  .stage-skins button:hover { opacity:1; } .stage-skins button.on { border-color:var(--accent); opacity:1; }
+  .stage-skins img { width:100%; height:100%; object-fit:cover; display:block; }
+  .stage3d.has-skins .stage-bar { bottom:62px; }
+  .note3d { color:var(--dim); font-size:12px; } .seg button[disabled] { opacity:.4; cursor:default; }
+  .stage-bar select { pointer-events:auto; background:rgba(30,33,37,.85); color:var(--text); border:1px solid var(--line); border-radius:5px; padding:3px 6px; font:inherit; font-size:12px; max-width:260px; }
+  .specs { display:grid; grid-template-columns:auto auto; gap:2px 14px; color:var(--dim); }
+  .specs b { color:var(--text); font-weight:500; }
+  .controls { display:flex; flex-wrap:wrap; gap:18px; align-items:center; margin:16px 0 10px; }
+  .controls label { display:flex; align-items:center; gap:8px; color:var(--dim); }
+  .controls select, .controls input[type=number] { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:5px; padding:4px 6px; font:inherit; }
+  .controls input[type=number] { width:60px; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; color:var(--dim); font-weight:500; font-size:12px; padding:6px 8px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); }
+  td { padding:5px 8px; border-bottom:1px solid #23272c; vertical-align:middle; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td img { width:72px; height:40px; object-fit:cover; border-radius:4px; background:#111; display:block; }
+  tr:hover td { background:#1c2024; }
+  .delta { font-variant-numeric:tabular-nums; font-weight:600; }
+  .faster { color:var(--fast); } .slower { color:var(--slow); }
+  .bar { position:relative; width:120px; height:6px; background:#2a2e34; border-radius:3px; }
+  .bar i { position:absolute; top:-2px; width:3px; height:10px; border-radius:2px; background:var(--text); }
+  .bar::after { content:""; position:absolute; left:50%; top:-3px; width:1px; height:12px; background:#555; }
+  .pill { font-size:11px; padding:1px 7px; border-radius:9px; background:#2a2e34; color:var(--dim); }
+  .note { color:var(--dim); font-size:12px; margin-top:14px; }
+  .warn { color:var(--slow); margin-top:10px; }
+  a { color:var(--accent); cursor:pointer; }
+  .send { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-bottom:10px; color:var(--dim); }
+  .send label { display:flex; align-items:center; gap:6px; }
+  .send input { width:56px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:5px; padding:4px 6px; font:inherit; }
+  .send button { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:7px 14px; font:inherit; font-weight:600; cursor:pointer; }
+  .send button:disabled { background:#38404a; cursor:default; }
+  input[type=range] { width:160px; accent-color:var(--accent); cursor:pointer; }
+  .val { color:var(--text); font-weight:600; min-width:44px; font-variant-numeric:tabular-nums; }
+  #sendmsg.ok { color:var(--fast); } #sendmsg.err { color:#ff6b6b; }
+  /* Layout with the car on top: car view (left) and the cars like it (right) on top, the car list below. */
+  body.layout-top main { flex-direction:column; }
+  body.layout-top #content { order:1; flex:none; height:var(--topH, 62vh); display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:16px; overflow:hidden; padding:14px 18px 10px; }
+  body.layout-top #content > .empty { grid-column:1 / -1; }
+  body.layout-top #grip { order:2; width:auto; height:6px; cursor:row-resize; border:0; border-top:2px solid var(--bg); border-bottom:2px solid var(--bg); }
+  body.layout-top.resizing { cursor:row-resize; }
+  body.layout-top #side { order:3; width:auto !important; flex:1; min-height:120px; }
+  body.layout-top #side .top { display:flex; align-items:center; gap:4px; }
+  body.layout-top #side .top #q { flex:0 1 420px; }
+  body.layout-top #side .top .viewbar, body.layout-top #side .top #count { padding-top:4px; padding-bottom:0; }
+  body.layout-top #cardPane { display:flex; flex-direction:column; min-height:0; }
+  body.layout-top #cardPane .card { flex:1; min-height:0; padding:12px; }
+  body.layout-top #stageSlot, body.layout-top .photoSlot { flex:1; height:auto; min-height:180px; }
+  body.layout-top .card3d .cardinfo { flex-wrap:nowrap; gap:18px; margin-top:10px; }
+  body.layout-top .card3d .cardhead { min-width:0; flex:1; }
+  body.layout-top .card h2 { font-size:17px; }
+  body.layout-top .specs { grid-template-columns:auto auto auto auto; gap:2px 12px; font-size:12.5px; }
+  body.layout-top #matchPane { overflow:auto; min-height:0; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:2px 14px 14px; }
+  body.layout-top #matchPane .controls { margin:10px 0 8px; gap:10px 16px; }
+  body.layout-top #matchPane th { background:var(--panel); }
+  /* The side table keeps picture, car, power, kg/hp and lap time; type, weight, year and the bar are left out to fit. */
+  body.layout-top #matchPane th:nth-child(3), body.layout-top #matchPane td:nth-child(3), body.layout-top #matchPane th:nth-child(5), body.layout-top #matchPane td:nth-child(5),
+  body.layout-top #matchPane th:nth-child(7), body.layout-top #matchPane td:nth-child(7), body.layout-top #matchPane th:nth-child(9), body.layout-top #matchPane td:nth-child(9) { display:none; }
+  body.layout-top #matchPane td small { display:none; }
+  body.layout-top #matchPane th:nth-child(8) { white-space:nowrap; }
+  body.layout-top #matchPane .send { gap:8px 14px; }
+  body.layout-top #list:not(.thumbs) { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); align-content:start; column-gap:6px; }
+</style>
+</head>
+<body>
+<header><h1>AC Lap Matcher</h1><span>Pick a car to see which cars should lap within your tolerance of it. Estimates use each car's specs, not recorded lap times.</span></header>
+<main>
+  <section id="side">
+    <div class="top"><input id="q" placeholder="Search cars (name, brand, id)…" autofocus>
+    <div class="viewbar">
+      <div class="seg"><button id="vText">Text</button><button id="vThumbs">Thumbnails</button></div>
+      <div id="sizebox">Size <input type="range" id="thumbSize" min="80" max="320" step="10"></div>
+    </div>
+    <div id="count"></div></div>
+    <div id="list"></div>
+  </section>
+  <div id="grip" title="Drag to resize the car list"></div>
+  <section id="content"><div class="empty">Loading cars…</div></section>
+</main>
+<script>
+let cars = [], byId = {}, selected = null, lastMatches = [];
+const savedTol = localStorage.getItem('tol');
+const st = { tol: savedTol !== null && isFinite(+savedTol) ? +savedTol : 5, type: 'all', kunos: true, mods: true, sort: 'delta', opp: +localStorage.getItem('opp') || 19 };
+const $ = s => document.querySelector(s);
+st.card3d = true; // every start opens in 3D; Photo/3D choices last until the page is reloaded
+st.no3d = new Set(); // cars whose 3D model couldn't load: shown as Photo, without changing the 3D setting for other cars
+addEventListener('car3d-failed', e => { st.no3d.add(e.detail.car); if (selected === e.detail.car && st.card3d) render(); });
+let viewer3d = null;
+const layoutTop = new URLSearchParams(location.search).get('layout') !== 'classic';
+if (layoutTop) {
+  document.body.classList.add('layout-top');
+  const h = +localStorage.getItem('topHeight'); if (h) document.body.style.setProperty('--topH', h + 'px');
+}
+// The 3D stage is one persistent element: re-rendering the page moves it into the new card instead of rebuilding it.
+async function afterCard(c) {
+  document.querySelectorAll('[data-cv]').forEach(b => b.addEventListener('click', () => {
+    if (b.disabled) return;
+    st.card3d = b.dataset.cv === '3d'; render();
+  }));
+  if (!st.card3d || st.no3d.has(c.id)) { if (viewer3d) viewer3d.hide(); return; }
+  try { viewer3d = viewer3d || await import('/viewer.js'); }
+  catch (e) { $('#stageSlot').innerHTML = '<div class="empty" style="margin-top:120px">The 3D viewer could not load (it needs an internet connection the first time).</div>'; return; }
+  if ($('#stageSlot')) viewer3d.show($('#stageSlot'), c.id, c.skin);
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+
+async function load() {
+  cars = await (await fetch('/api/cars')).json();
+  byId = Object.fromEntries(cars.map(c => [c.id, c]));
+  renderList();
+  const last = localStorage.getItem('lastCar');
+  if (last && byId[last]) select(last); else $('#content').innerHTML = '<div class="empty">Pick a car on the left.</div>';
+}
+
+function renderList() {
+  const q = $('#q').value.trim().toLowerCase();
+  const shown = cars.filter(c => !q || (c.name + ' ' + c.brand + ' ' + c.id).toLowerCase().includes(q));
+  $('#count').textContent = `${shown.length} of ${cars.length} cars`;
+  const list = $('#list');
+  list.classList.toggle('thumbs', view.mode === 'thumbs');
+  list.innerHTML = shown.map(c => view.mode === 'thumbs'
+    ? `<div class="item tile${c.pace ? '' : ' nospec'}${selected === c.id ? ' sel' : ''}" data-id="${esc(c.id)}">` +
+        (c.skin ? `<img loading="lazy" src="/img?car=${encodeURIComponent(c.id)}" alt="">` : '<div class="noimg"></div>') +
+        `<div class="cap"><span>${esc(c.name)}</span><small>${c.bhp ?? '?'} bhp</small></div></div>`
+    : `<div class="item${c.pace ? '' : ' nospec'}${selected === c.id ? ' sel' : ''}" data-id="${esc(c.id)}"><span>${esc(c.name)}</span><small>${c.bhp ?? '?'} bhp</small></div>`).join('');
+  const sel = list.querySelector('.sel'); if (sel && !listScrolled) { sel.scrollIntoView({ block: 'center' }); listScrolled = true; }
+}
+
+// ---- List view: text or thumbnails, with adjustable thumbnail size ----
+const view = { mode: localStorage.getItem('viewMode') === 'thumbs' ? 'thumbs' : 'text', size: +localStorage.getItem('thumbSize') || 140,
+  // Panel width is remembered separately for each view.
+  width: { text: +localStorage.getItem('sideWidth_text') || 340, thumbs: +localStorage.getItem('sideWidth_thumbs') || 340 } };
+const clampWidth = w => Math.round(Math.max(240, Math.min(w, window.innerWidth - 420)));
+let listScrolled = false;
+function applyView() {
+  $('#vText').classList.toggle('on', view.mode === 'text');
+  $('#vThumbs').classList.toggle('on', view.mode === 'thumbs');
+  $('#sizebox').style.display = view.mode === 'thumbs' ? '' : 'none';
+  $('#thumbSize').value = view.size;
+  $('#list').style.setProperty('--thumb', view.size + 'px');
+  $('#side').style.width = clampWidth(view.width[view.mode]) + 'px';
+}
+// Drag the handle between the car list and the details to resize the list.
+$('#grip').addEventListener('mousedown', e => {
+  e.preventDefault();
+  if (layoutTop) {
+    const startY = e.clientY, startH = $('#content').getBoundingClientRect().height;
+    document.body.classList.add('resizing'); $('#grip').classList.add('drag');
+    const clampH = v => Math.round(Math.max(280, Math.min(v, window.innerHeight - 220)));
+    const move = ev => document.body.style.setProperty('--topH', clampH(startH + ev.clientY - startY) + 'px');
+    const up = () => {
+      document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+      document.body.classList.remove('resizing'); $('#grip').classList.remove('drag');
+      localStorage.setItem('topHeight', Math.round($('#content').getBoundingClientRect().height));
+    };
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    return;
+  }
+  const startX = e.clientX, startW = $('#side').getBoundingClientRect().width;
+  document.body.classList.add('resizing'); $('#grip').classList.add('drag');
+  const move = ev => { $('#side').style.width = clampWidth(startW + ev.clientX - startX) + 'px'; };
+  const up = () => {
+    document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+    document.body.classList.remove('resizing'); $('#grip').classList.remove('drag');
+    view.width[view.mode] = Math.round($('#side').getBoundingClientRect().width);
+    localStorage.setItem('sideWidth_' + view.mode, view.width[view.mode]);
+  };
+  document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+});
+$('#grip').addEventListener('dblclick', () => {
+  if (layoutTop) { localStorage.removeItem('topHeight'); document.body.style.removeProperty('--topH'); return; } view.width[view.mode] = 340; localStorage.setItem('sideWidth_' + view.mode, 340); applyView(); });
+window.addEventListener('resize', applyView);
+function setMode(m) { view.mode = m; localStorage.setItem('viewMode', m); applyView(); listScrolled = false; renderList(); }
+$('#vText').addEventListener('click', () => setMode('text'));
+$('#vThumbs').addEventListener('click', () => setMode('thumbs'));
+$('#thumbSize').addEventListener('input', e => { view.size = +e.target.value; localStorage.setItem('thumbSize', view.size); applyView(); });
+applyView();
+$('#q').addEventListener('input', renderList);
+$('#list').addEventListener('click', e => { const it = e.target.closest('.item'); if (it) select(it.dataset.id); });
+
+function select(id) {
+  selected = id; localStorage.setItem('lastCar', id);
+  document.querySelectorAll('.item').forEach(el => el.classList.toggle('sel', el.dataset.id === id));
+  render();
+}
+
+function render() {
+  const c = byId[selected]; if (!c) return;
+  const specs = `<div class="specs">
+      <span>Type</span><b>${esc(c.type)}${c.cls ? ' · ' + esc(c.cls) : ''}</b>
+      <span>Power</span><b>${c.bhp ?? '?'} bhp</b>
+      <span>Weight</span><b>${c.kg ?? '?'} kg</b>
+      <span>Power-to-weight</span><b>${c.pw ?? '?'} kg/hp</b>
+      <span>Year</span><b>${c.year ?? '?'}</b>
+      <span>ID</span><b>${esc(c.id)}</b></div>`;
+  const no3d = st.no3d.has(c.id), show3d = st.card3d && !no3d;
+  const sw = `<div class="seg"><button data-cv="photo" class="${show3d ? '' : 'on'}">Photo</button><button data-cv="3d" class="${show3d ? 'on' : ''}"${no3d ? ' disabled title="No 3D view for this car"' : ''}>3D</button></div>`
+    + (no3d && st.card3d ? '<div class="note3d">No 3D view for this car, so it shows the photo.</div>' : '');
+  let html = show3d
+    ? `<div class="card card3d"><div id="stageSlot"></div><div class="cardinfo"><div class="cardhead"><h2>${esc(c.name)}</h2>${sw}</div>${specs}</div></div>`
+    : `<div class="card card3d"><div class="photoSlot">${c.skin ? `<img src="/img?car=${encodeURIComponent(c.id)}" alt="">` : 'No photo for this car'}</div><div class="cardinfo"><div class="cardhead"><h2>${esc(c.name)}</h2>${sw}</div>${specs}</div></div>`;
+  html = `<div id="cardPane">${html}</div><div id="matchPane">`;
+  if (!c.pace) {
+    html += `<div class="warn">Can't estimate this car: ${esc(c.problem)}. Fix its power or weight in Content Manager and press Rescan.</div></div>`;
+    $('#content').innerHTML = html; afterCard(c); return;
+  }
+  html += `<div class="controls">
+      <label>Tolerance <input type="range" id="tol" min="0" max="10" step="0.5" value="${st.tol}"> <b class="val" id="tolv">±${st.tol}%</b></label>
+      <label>Car type <select id="type">
+        <option value="all"${st.type==='all'?' selected':''}>All types</option>
+        <option value="same"${st.type==='same'?' selected':''}>Same type only (${esc(c.type)})</option></select></label>
+      <label><input type="checkbox" id="kunos"${st.kunos?' checked':''}> Kunos cars</label>
+      <label><input type="checkbox" id="mods"${st.mods?' checked':''}> Mod cars</label>
+      <label>Sort <select id="sort">
+        <option value="delta"${st.sort==='delta'?' selected':''}>Closest pace</option>
+        <option value="fast"${st.sort==='fast'?' selected':''}>Fastest first</option>
+        <option value="name"${st.sort==='name'?' selected':''}>Name</option></select></label>
+      <a id="rescan">Rescan cars</a>
+    </div>`;
+  let m = cars.filter(o => o.pace && o.id !== c.id)
+    .map(o => ({ o, d: (o.pace / c.pace - 1) * 100 }))
+    .filter(x => Math.abs(x.d) <= st.tol)
+    .filter(x => st.type === 'all' || x.o.type === c.type)
+    .filter(x => x.o.kunos ? st.kunos : st.mods);
+  m.sort(st.sort === 'name' ? (a, b) => a.o.name.localeCompare(b.o.name) : st.sort === 'fast' ? (a, b) => a.d - b.d : (a, b) => Math.abs(a.d) - Math.abs(b.d));
+  const oppMax = Math.max(1, Math.min(m.length, 50));
+  html += `<div class="send">
+      <span>${m.length} cars expected within ±${st.tol}% of the ${esc(c.name)}'s lap time</span>
+      <label>AI opponents <input type="range" id="opp" min="1" max="${oppMax}" step="1" value="${Math.min(st.opp, oppMax)}"> <b class="val" id="oppv">${Math.min(st.opp, oppMax)}</b></label>
+      <button id="sendcm"${m.length ? '' : ' disabled'}>Send to Content Manager (Race Weekend)</button>
+      <span id="sendmsg"></span></div>`;
+  lastMatches = m.map(x => x.o.id);
+  html += `<table><thead><tr><th></th><th>Car</th><th>Type</th><th class="num">bhp</th><th class="num">kg</th><th class="num">kg/hp</th><th class="num">Year</th><th class="num">Lap time vs. yours</th><th></th></tr></thead><tbody>`;
+  for (const { o, d } of m.slice(0, 600)) {
+    const pos = 50 + (d / st.tol) * 50;
+    html += `<tr data-id="${esc(o.id)}"><td>${o.skin ? `<img loading="lazy" src="/img?car=${encodeURIComponent(o.id)}">` : ''}</td>
+      <td><a class="pick">${esc(o.name)}</a><br><small style="color:var(--dim)">${esc(o.id)}</small></td>
+      <td><span class="pill">${esc(o.type)}</span></td><td class="num">${o.bhp}</td><td class="num">${o.kg}</td><td class="num">${o.pw}</td><td class="num">${o.year ?? ''}</td>
+      <td class="num delta ${d < 0 ? 'faster' : 'slower'}">${Math.abs(d) < 0.05 ? 'same' : (d < 0 ? Math.abs(d).toFixed(1) + '% faster' : d.toFixed(1) + '% slower')}</td>
+      <td><div class="bar"><i style="left:calc(${pos}% - 1px)"></i></div></td></tr>`;
+  }
+  html += `</tbody></table>`;
+  if (m.length > 600) html += `<div class="note">Showing the first 600. Lower the tolerance or filter by type to narrow it down.</div>`;
+  html += `<div class="note">Estimates use power-to-weight, car type (road, race, prototype, open wheel) and age, tuned to your own personal-best laps. A typical estimate can be off by around 5–7%, so treat the edges of the window as rough. Cars with missing or unrealistic specs are left out.</div>`;
+  html += '</div>';
+  $('#content').innerHTML = html;
+  afterCard(c);
+  const rerender = () => render();
+  // Sliders: update the number while dragging, rebuild the list when released.
+  $('#tol').addEventListener('input', e => { $('#tolv').textContent = '±' + e.target.value + '%'; });
+  $('#tol').addEventListener('change', e => { st.tol = +e.target.value; localStorage.setItem('tol', st.tol); rerender(); });
+  $('#type').addEventListener('change', e => { st.type = e.target.value; rerender(); });
+  $('#kunos').addEventListener('change', e => { st.kunos = e.target.checked; rerender(); });
+  $('#mods').addEventListener('change', e => { st.mods = e.target.checked; rerender(); });
+  $('#sort').addEventListener('change', e => { st.sort = e.target.value; rerender(); });
+  $('#rescan').addEventListener('click', async () => { await fetch('/api/rescan'); await load(); });
+  $('#opp').addEventListener('input', e => { st.opp = +e.target.value; $('#oppv').textContent = st.opp; localStorage.setItem('opp', st.opp); });
+  $('#sendcm').addEventListener('click', async () => {
+    const msg = $('#sendmsg'); msg.textContent = 'Saving and loading in Content Manager…'; msg.className = '';
+    const r = await fetch('/api/send-to-cm', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ carId: c.id, carIds: lastMatches, opponents: +$('#opp').value }) });
+    const j = await r.json();
+    if (!r.ok) { msg.textContent = 'Failed: ' + j.error; msg.className = 'err'; return; }
+    const details = `${j.opponents} opponents picked from ${j.candidates} candidates${j.track ? ', track ' + j.track : ''}`;
+    if (j.applied) {
+      msg.className = 'ok';
+      msg.textContent = `Loaded in Content Manager as "${j.preset}" (${details}).`;
+    } else {
+      msg.className = 'err';
+      msg.textContent = `Saved as "${j.preset}", but couldn't load it automatically (${j.applyError}). ` +
+        `In Content Manager open Drive › Single and pick it from the preset list (${details}).`;
+    }
+  });
+  document.querySelectorAll('a.pick').forEach(a => a.addEventListener('click', e => { select(e.target.closest('tr').dataset.id); renderList(); $('#content').scrollTop = 0; }));
+  if (layoutTop && $('#matchPane')) $('#matchPane').scrollTop = 0;
+}
+load();
+</script>
+</body>
+</html>

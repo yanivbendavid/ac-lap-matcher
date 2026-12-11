@@ -72,7 +72,9 @@ module.exports = function makeTracks({ AC_ROOT, send }) {
     return out;
   }
 
-  return function handle(u, res) {
+  handle.warm = () => { tracks(); }; // read the track list ahead of the first request
+  return handle;
+  function handle(u, res) {
     if (u.pathname === '/api/tracks') return send(res, 200, 'application/json', JSON.stringify(tracks()));
     if (u.pathname === '/api/tracks-rescan') { list = null; return send(res, 200, 'application/json', JSON.stringify({ count: tracks().length })); }
     const id = safe(u.searchParams.get('track')), layout = safe(u.searchParams.get('layout'));

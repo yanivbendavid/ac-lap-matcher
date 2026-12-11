@@ -58,8 +58,9 @@
   .stage-load { position:absolute; inset:0; z-index:5; display:flex; align-items:center; justify-content:center; overflow:hidden;
     background:radial-gradient(ellipse at 50% 60%, #1d2128 0%, #101216 70%); transition:opacity .45s ease, visibility .45s; }
   .stage-load.done { opacity:0; visibility:hidden; pointer-events:none; }
-  .stage-load .sl-bg { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; filter:blur(14px) grayscale(.35) brightness(.55); transform:scale(1.06); opacity:.55; transition:opacity .3s; }
-  .stage-load .sl-box { position:relative; display:flex; flex-direction:column; align-items:center; gap:10px; padding:18px 26px; border-radius:12px; background:rgba(12,14,18,.55); backdrop-filter:blur(4px); }
+  .stage-load .sl-bg { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition:opacity .3s; } /* the photo stays sharp while the 3D model loads */
+  .stage-load { align-items:flex-end; padding-bottom:16px; }
+  .stage-load .sl-box { position:relative; display:flex; flex-direction:column; align-items:center; gap:10px; padding:10px 18px; border-radius:12px; background:rgba(12,14,18,.72); backdrop-filter:blur(4px); }
   .stage-load .sl-ring { width:38px; height:38px; border-radius:50%; border:3px solid rgba(255,255,255,.12); border-top-color:var(--accent); animation:slspin .9s linear infinite; }
   .stage-load .sl-title { font-size:14px; color:var(--text); }
   .stage-load .sl-bar { width:200px; height:4px; border-radius:2px; background:rgba(255,255,255,.1); overflow:hidden; }
@@ -232,7 +233,7 @@ function renderList() {
 }
 
 // ---- List view: text or thumbnails, with adjustable thumbnail size ----
-const view = { mode: localStorage.getItem('viewMode') === 'thumbs' ? 'thumbs' : 'text', size: +localStorage.getItem('thumbSize') || 140,
+const view = { mode: localStorage.getItem('viewMode') === 'text' ? 'text' : 'thumbs', size: +localStorage.getItem('thumbSize') || 140,
   // Panel width is remembered separately for each view.
   width: { text: +localStorage.getItem('sideWidth_text') || 340, thumbs: +localStorage.getItem('sideWidth_thumbs') || 340 } };
 const clampWidth = w => Math.round(Math.max(240, Math.min(w, window.innerWidth - 420)));

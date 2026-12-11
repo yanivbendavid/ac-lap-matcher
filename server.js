@@ -54,7 +54,7 @@ function scan() {
   cars.sort((a, b) => a.name.localeCompare(b.name));
   console.log(`Loaded ${cars.length} cars in ${Date.now() - t0} ms (${cars.filter(c => c.pace).length} with usable specs)`);
 }
-scan();
+// (the cars are read right after the server starts listening, so the window can open sooner)
 
 // ---- Content Manager: write a Single > Race Weekend preset ----
 const CM_PRESETS = path.join(process.env.LOCALAPPDATA || '', 'AcTools Content Manager', 'Presets', 'Quick Drive');
@@ -124,7 +124,7 @@ const byIdServer = () => Object.fromEntries(cars.map(c => [c.id, c]));
 
 const send = (res, code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
 
-// --- 3D models for the turntable viewer (the last few are kept in memory) ---
+// --- 3D models for the turntable viewer (only the current car is kept in memory) ---
 const { parseKn5, mainKn5, toViewer, parseKsanim } = require('./kn5.js');
 const modelCache = new Map();
 function getModel(id) {
@@ -152,7 +152,7 @@ function getModel(id) {
   } catch {}
   const m = { json: { ...v.json, file: path.basename(file), skins, doors }, bin: v.bin, textures: new Map(parsed.textures.map(t => [t.name.toLowerCase(), t.data])) };
   modelCache.set(id, m);
-  while (modelCache.size > 3) modelCache.delete(modelCache.keys().next().value);
+  while (modelCache.size > 1) modelCache.delete(modelCache.keys().next().value);
   return m;
 }
 // Uncompressed DDS (any bit layout: RGB, RGBA, luminance, luminance+alpha) -> PNG, since browsers only take compressed DDS.
@@ -284,7 +284,7 @@ http.createServer((req, res) => {
         const key = id + '|' + skin + '|' + name.toLowerCase();
         let out = texCache.get(key);
         if (!out) { const conv = ddsToPng(buf); out = conv ? (conv.dds || conv) : buf; texCache.set(key, out); texCacheBytes += out.length; }
-        while (texCacheBytes > 150e6 && texCache.size > 1) { const k = texCache.keys().next().value; texCacheBytes -= texCache.get(k).length; texCache.delete(k); }
+        while (texCacheBytes > 48e6 && texCache.size > 1) { const k = texCache.keys().next().value; texCacheBytes -= texCache.get(k).length; texCache.delete(k); }
         return send(res, 200, texType(out, name), out);
       }
     } catch {}
@@ -313,4 +313,7 @@ http.createServer((req, res) => {
   const url = `http://localhost:${PORT}`;
   console.log(`Lap Matcher running at ${url}  (close this window to stop it)`);
   if (!process.env.NO_OPEN) exec(`start "" "${url}"`);
+  // Requests that arrive meanwhile simply wait: reading is synchronous, so they're answered once it's done.
+  scan(); // before any request is handled
+  setImmediate(() => { try { trackRoutes.warm(); } catch {} });
 });

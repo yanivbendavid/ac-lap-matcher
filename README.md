@@ -17,4 +17,6 @@ node server.js
 
 or double-click `Start Lap Matcher.bat`, and open http://localhost:4317.
 
+Or double-click `Lap Matcher App.bat` (Windows, Microsoft Edge) to open it in its own window, without browser tabs or a toolbar. It starts the server if needed (no console window), stops it when the window is closed, and reopens the window at its last size and place (including maximized). It opens in about a second.
+
 Optional address flags: `?layout=classic` (old side-by-side layout, cars and tracks in separate tabs), `?loader=off` (no loading placeholder).

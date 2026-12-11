@@ -18,7 +18,7 @@ function init() {
     '<span class="stage-hint">Drag to turn · scroll to zoom · double-click to resume spinning</span><span class="hscale"></span></div>' +
     '<div class="stage-load"><div class="sl-box"><div class="sl-ring"></div><div class="sl-title">Loading track</div><div class="sl-bar"><i></i></div><div class="sl-step"></div></div></div>';
   renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.1;
   stage.prepend(renderer.domElement);
@@ -46,7 +46,7 @@ function init() {
   const sh = new THREE.Mesh(new THREE.CircleGeometry(7, 64), new THREE.ShadowMaterial({ opacity: 0.5, depthWrite: false }));
   sh.rotation.x = -Math.PI / 2; sh.position.y = 0.002; sh.receiveShadow = true; sh.renderOrder = 2; scene.add(sh);
   const key = new THREE.DirectionalLight(0xffffff, 2.6);
-  key.position.set(4, 9, 5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  key.position.set(4, 9, 5); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
   Object.assign(key.shadow.camera, { left: -7.5, right: 7.5, top: 7.5, bottom: -7.5, near: 1, far: 30 });
   key.shadow.bias = -0.0005; key.shadow.radius = 4; scene.add(key);
   scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x303030, 1.1));

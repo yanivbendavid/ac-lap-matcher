@@ -50,7 +50,7 @@ function init() {
     (loaderPreview ? '<div class="stage-load"><img class="sl-bg" alt=""><div class="sl-box"><div class="sl-ring"></div>' +
       '<div class="sl-title">Loading 3D model</div><div class="sl-bar"><i></i></div><div class="sl-step"></div></div></div>' : '');
   renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) /* lower memory; little visible difference at this size */);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   stage.prepend(renderer.domElement);
@@ -86,7 +86,7 @@ function init() {
 
   const key = new THREE.DirectionalLight(0xffffff, 2.8);
   key.position.set(4, 8, 5); key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(1024, 1024);
   Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 25 });
   key.shadow.bias = -0.0004; key.shadow.radius = 6;
   scene.add(key);
@@ -111,7 +111,7 @@ function resize() {
   if (!w || !h) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
-  const pr = renderer.getPixelRatio(); floor.getRenderTarget().setSize(Math.round(w * pr), Math.round(h * pr));
+  const pr = renderer.getPixelRatio() * 0.5; // the reflection is half size: it is softened anyway floor.getRenderTarget().setSize(Math.round(w * pr), Math.round(h * pr));
   if (current && current.fitted) fitCamera();
 }
 
@@ -379,8 +379,9 @@ function dispose() {
   scene.remove(current.root);
   current.root.traverse(o => { if (o.geometry) o.geometry.dispose(); });
   current.materials.forEach(m => m.dispose());
-  for (const p of current.texCache.values()) p.then(t => t && t.dispose());
+  for (const p of current.texCache.values()) p.then(t => { if (!t) return; t.dispose(); if (t.image && t.image.close) t.image.close(); }); // also free the decoded picture
   current = null;
+  renderer.renderLists.dispose();
 }
 
 export function setQuality() {} // kept for older callers: the look is always Enhanced

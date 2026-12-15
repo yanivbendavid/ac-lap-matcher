@@ -6,6 +6,7 @@ A local web app for Assetto Corsa that finds cars which should lap close to a ch
 - 3D car viewer: reads the car's `.kn5` model and textures directly, including BC7 textures (decoded server-side), skin thumbnails, door animations, auto-fit camera, reflective showroom floor, loading placeholder
 - Cars whose textures are locked by the mod author fall back to the photo
 - Tracks: pick a track and layout next to the car (photo, map and a 3D circuit model from the AI racing line, coloured by AI speed); Send to Content Manager uses both. The first run picks a random track; the last car and track are remembered
+- Championship (🏁 button, `/champ/`): multi-round seasons with the same named AI drivers every round. Pick the car(s), tracks, laps, weather, time of day, AI strength and the points system (F1 25-18-15-12-10-8-6-4-2-1 by default; others or custom). **Start race** writes `cfg/race.ini` and starts `acs.exe`; when the game closes, `out/race_out.json` is read and points are added. Standings (wins, podiums, per-round finishes, position changes, points chart), race results and calendar. A race quit early is held for you to keep or throw away, since AC guesses the order then. "Start a championship" in the matcher opens a new season with the chosen car and the closest-pace cars as the field. Data: `Documents/Assetto Corsa/ac-championship/`. Tests: `node --test championship/tests/champ.test.js`
 
 ## Run
 

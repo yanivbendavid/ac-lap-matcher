@@ -227,8 +227,10 @@ const texCache = new Map(); let texCacheBytes = 0;
 const texType = (buf, name) => buf.slice(0, 4).toString('latin1') === 'DDS ' ? 'image/vnd-ms.dds'
   : buf[0] === 0x89 && buf[1] === 0x50 ? 'image/png' : buf[0] === 0xff && buf[1] === 0xd8 ? 'image/jpeg' : 'application/octet-stream';
 const trackRoutes = require('./tracks.js')({ AC_ROOT, send });
+const champRoutes = require('./championship/routes.js');
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
+  if (u.pathname === '/champ' || u.pathname.startsWith('/champ/')) return champRoutes.route(req, res);
   if (u.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(__dirname, 'index.html')));
   if (u.pathname === '/trackview.js') return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, 'trackview.js')));
   if (u.pathname === '/api/tracks' || u.pathname === '/api/tracks-rescan' || u.pathname === '/track-img' || u.pathname === '/api/track-line') return trackRoutes(u, res);
